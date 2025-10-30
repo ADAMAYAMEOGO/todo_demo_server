@@ -1,14 +1,19 @@
-from fastapi import FastAPI, Depends, HTTPException, Query
+from fastapi import FastAPI, Depends, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from typing import List, Optional
-from datetime import datetime
+from datetime import datetime, timedelta
 import os
 from dotenv import load_dotenv
 
 from database import engine, get_db, Base
 from models import Todo, Priority, Category
 from schemas import TodoCreate, TodoUpdate, TodoResponse, TodoStats
+from auth import (
+    authenticate_user, create_access_token, get_current_active_user,
+    ACCESS_TOKEN_EXPIRE_MINUTES
+)
 
 load_dotenv()
 
@@ -36,7 +41,41 @@ def read_root():
     return {
         "message": "Welcome to Todo API",
         "version": "1.0.0",
-        "docs": "/docs"
+        "docs": "/docs",
+        "auth": "Demo users: demo@todo.app (demo123) or admin@todo.app (admin123)"
+    }
+
+@app.post("/token")
+async def login(form_data: OAuth2PasswordRequestForm = Depends()):
+    """Login endpoint to get access token"""
+    user = authenticate_user(form_data.username, form_data.password)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token = create_access_token(
+        data={"sub": user["username"]}, expires_delta=access_token_expires
+    )
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": {
+            "username": user["username"],
+            "email": user["email"],
+            "full_name": user["full_name"]
+        }
+    }
+
+@app.get("/users/me")
+async def read_users_me(current_user: dict = Depends(get_current_active_user)):
+    """Get current user info"""
+    return {
+        "username": current_user["username"],
+        "email": current_user["email"],
+        "full_name": current_user["full_name"]
     }
 
 @app.get("/todos", response_model=List[TodoResponse])
@@ -50,9 +89,10 @@ def get_todos(
     favorite: Optional[bool] = None,
     sort_by: str = Query("created_at", regex="^(created_at|updated_at|due_date|priority|title)$"),
     order: str = Query("desc", regex="^(asc|desc)$"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_active_user)
 ):
-    """Get all todos with advanced filtering and sorting"""
+    """Get all todos with advanced filtering and sorting (requires authentication)"""
     query = db.query(Todo)
     
     if completed is not None:
