@@ -197,6 +197,18 @@ def delete_completed_todos(db: Session = Depends(get_db)):
     db.commit()
     return {"message": f"Deleted {deleted} completed todos"}
 
+@app.post("/todos/reorder")
+def reorder_todos(todo_ids: List[int], db: Session = Depends(get_db)):
+    """Reorder todos based on drag & drop"""
+    for index, todo_id in enumerate(todo_ids):
+        db_todo = db.query(Todo).filter(Todo.id == todo_id).first()
+        if db_todo:
+            db_todo.order_index = index
+            db_todo.updated_at = datetime.utcnow()
+    
+    db.commit()
+    return {"message": "Todos reordered successfully", "order": todo_ids}
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)

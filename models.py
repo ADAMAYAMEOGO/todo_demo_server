@@ -31,3 +31,4 @@ class Todo(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     tags = Column(String, nullable=True)  # Stored as comma-separated values
     favorite = Column(Boolean, default=False)
+    order_index = Column(Integer, default=0)  # For drag & drop ordering
