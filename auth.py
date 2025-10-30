@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from typing import Optional
 from jose import JWTError, jwt
-from passlib.context import CryptContext
+import bcrypt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 import os
@@ -11,32 +11,33 @@ SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-change-in-production-PLEAS
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
-# Demo users (in production, use a real database)
+# Demo users with pre-hashed passwords (using bcrypt directly)
 DEMO_USERS = {
     "demo@todo.app": {
         "username": "demo@todo.app",
         "full_name": "Demo User",
         "email": "demo@todo.app",
-        "hashed_password": pwd_context.hash("demo123"),  # Password: demo123
+        "hashed_password": "$2b$12$gEEjW6lwfRch.6FFytJd3eH7cvWWNaN2LVwysCYpCi1z8UjEBNkEK",  # Password: demo123
         "disabled": False,
     },
     "admin@todo.app": {
         "username": "admin@todo.app",
         "full_name": "Admin User",
         "email": "admin@todo.app",
-        "hashed_password": pwd_context.hash("admin123"),  # Password: admin123
+        "hashed_password": "$2b$12$vhXnNvYkwKF4WNRvhOG14O0CRm7oJmTZMyrbiIC.AHdz37JmJs.v6",  # Password: admin123
         "disabled": False,
     }
 }
 
-def verify_password(plain_password, hashed_password):
-    return pwd_context.verify(plain_password, hashed_password)
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    """Verify a password against a bcrypt hash"""
+    return bcrypt.checkpw(plain_password.encode('utf-8'), hashed_password.encode('utf-8'))
 
-def get_password_hash(password):
-    return pwd_context.hash(password)
+def get_password_hash(password: str) -> str:
+    """Hash a password using bcrypt"""
+    return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
 def authenticate_user(username: str, password: str):
     user = DEMO_USERS.get(username)
